@@ -1,0 +1,191 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == "apraditya2007@gmail.com" &&
+             request.auth.token.email_verified == true;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidFolder(data) {
+      return data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 100 &&
+             data.urutan is int && data.urutan >= 0 && data.urutan <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBook(data) {
+      return data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 200 &&
+             data.penulis is string && data.penulis.size() >= 1 && data.penulis.size() <= 150 &&
+             data.kategori is string && data.kategori.size() >= 1 && data.kategori.size() <= 100 &&
+             data.stok is int && data.stok >= 0 && data.stok <= 10000 &&
+             (!('lastLoanId' in data) || data.lastLoanId == null || (data.lastLoanId is string && isValidId(data.lastLoanId))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLoan(data) {
+      return data.bookId is string && isValidId(data.bookId) &&
+             data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 200 &&
+             data.anggota is string && data.anggota.size() >= 1 && data.anggota.size() <= 100 &&
+             data.anggotaKey is string && data.anggotaKey.size() >= 1 && data.anggotaKey.size() <= 100 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.pinjam is timestamp && data.pinjam <= request.time &&
+             data.jatuhTempo is timestamp && data.jatuhTempo > data.pinjam &&
+             (!('kembali' in data) || data.kembali == null || (data.kembali is timestamp && data.kembali <= request.time)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBlock(data) {
+      return data.anggotaKey is string && data.anggotaKey.size() >= 1 && data.anggotaKey.size() <= 100 &&
+             data.anggota is string && data.anggota.size() >= 1 && data.anggota.size() <= 100 &&
+             data.blockedUntilMillis is int && data.blockedUntilMillis > 0 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection: folders ---
+    // Semua orang boleh membaca folder; hanya admin terverifikasi yang boleh tambah/ubah/hapus.
+    match /folders/{folderId} {
+      allow get: if isValidId(folderId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(folderId) &&
+                       isValidFolder(incoming()) &&
+                       incoming().keys().hasAll(['nama', 'urutan', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['nama', 'urutan', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(folderId) &&
+                       isValidFolder(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'urutan', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(folderId);
+    }
+
+    // --- Collection: books ---
+    // Semua orang boleh membaca buku.
+    // Admin terverifikasi boleh tambah/ubah/hapus.
+    // Anggota yang login hanya boleh mengubah stok +/-1 bersamaan dengan transaksi pinjam/kembali yang valid.
+    match /books/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(bookId) &&
+                       isValidBook(incoming()) &&
+                       incoming().keys().hasAll(['judul', 'penulis', 'kategori', 'stok', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['judul', 'penulis', 'kategori', 'stok', 'lastLoanId', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(bookId) &&
+                       isValidBook(incoming()) &&
+                       incoming().createdAt == existing().createdAt && (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['judul', 'penulis', 'kategori', 'stok', 'lastLoanId', 'updatedAt'])
+                         ) ||
+                         (
+                           isSignedIn() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['stok', 'lastLoanId', 'updatedAt']) &&
+                           incoming().lastLoanId is string &&
+                           isValidId(incoming().lastLoanId) && (
+                             (
+                               // Aksi Pinjam: stok berkurang 1 dan dokumen peminjaman baru dibuat pada batch yang sama
+                               existing().stok > 0 &&
+                               incoming().stok == existing().stok - 1 &&
+                               !exists(/databases/$(database)/documents/loans/$(incoming().lastLoanId)) &&
+                               getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.bookId == bookId
+                             ) ||
+                             (
+                               // Aksi Kembali: stok bertambah 1 dan peminjaman aktif tersebut ditandai kembali pada batch yang sama
+                               incoming().stok == existing().stok + 1 &&
+                               exists(/databases/$(database)/documents/loans/$(incoming().lastLoanId)) &&
+                               get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.bookId == bookId &&
+                               (!('kembali' in get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data) ||
+                                get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.kembali == null) &&
+                               getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.kembali is timestamp
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(bookId);
+    }
+
+    // --- Collection: loans ---
+    // Anggota yang login dapat membaca daftar peminjaman bersama, meminjam, dan mengembalikan buku.
+    match /loans/{loanId} {
+      allow get: if isSignedIn() && isValidId(loanId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(loanId) &&
+                       isValidLoan(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       (!('kembali' in incoming()) || incoming().kembali == null) &&
+                       incoming().keys().hasAll(['bookId', 'bookTitle', 'anggota', 'anggotaKey', 'createdByUid', 'pinjam', 'jatuhTempo', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['bookId', 'bookTitle', 'anggota', 'anggotaKey', 'createdByUid', 'pinjam', 'jatuhTempo', 'kembali', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/books/$(incoming().bookId)) &&
+                       getAfter(/databases/$(database)/documents/books/$(incoming().bookId)).data.stok ==
+                         get(/databases/$(database)/documents/books/$(incoming().bookId)).data.stok - 1;
+
+      allow update: if isSignedIn() &&
+                       isValidId(loanId) &&
+                       isValidLoan(incoming()) && (
+                         isAdmin() ||
+                         (
+                           (!('kembali' in existing()) || existing().kembali == null) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['kembali', 'updatedAt']) &&
+                           incoming().kembali is timestamp &&
+                           incoming().kembali <= request.time &&
+                           getAfter(/databases/$(database)/documents/books/$(existing().bookId)).data.stok ==
+                             get(/databases/$(database)/documents/books/$(existing().bookId)).data.stok + 1
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(loanId);
+    }
+
+    // --- Collection: blocks ---
+    // Catatan blokir 30 hari untuk anggota yang mengembalikan melewati jatuh tempo.
+    match /blocks/{blockId} {
+      allow get: if isSignedIn() && isValidId(blockId);
+      allow list: if isSignedIn();
+
+      allow create, update: if isSignedIn() &&
+                               isValidId(blockId) &&
+                               isValidBlock(incoming()) &&
+                               incoming().updatedByUid == request.auth.uid &&
+                               incoming().keys().hasAll(['anggotaKey', 'anggota', 'blockedUntilMillis', 'updatedByUid', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['anggotaKey', 'anggota', 'blockedUntilMillis', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(blockId);
+    }
+  }
+}

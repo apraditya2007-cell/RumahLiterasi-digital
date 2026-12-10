@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Rumah Literasi</string>
+    <string name="app_title_emoji">📚 Rumah Literasi</string>
+    <string name="app_tagline">Membaca, Meminjam, Berbagi Ilmu</string>
+    <string name="loan_policy_note">Masa pinjam 30 hari. Jika terlambat, anggota tidak dapat meminjam kembali selama 1 bulan.</string>
+    <string name="sign_in_google">Masuk dengan Google</string>
+    <string name="sign_out">Keluar</string>
+    <string name="tab_catalog">Katalog</string>
+    <string name="tab_active_loans">Peminjaman Aktif</string>
+    <string name="tab_history">Riwayat</string>
+    <string name="tab_admin">Admin</string>
+    <string name="member_name_label">Nama anggota (wajib untuk meminjam)</string>
+    <string name="search_books_placeholder">Cari judul atau penulis…</string>
+    <string name="all_folders_back">← Semua folder</string>
+    <string name="no_active_loans">Belum ada peminjaman aktif.</string>
+    <string name="banner_content_desc">Ilustrasi rak buku hangat Rumah Literasi</string>
+</resources>

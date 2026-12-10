@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "Folder": {
+      "title": "Folder",
+      "description": "Kategori folder buku di perpustakaan Rumah Literasi.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "description": "Nama kategori folder." },
+        "urutan": { "type": "integer", "description": "Urutan tampilan folder." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Waktu dibuat (FieldValue.serverTimestamp)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Waktu diperbarui (FieldValue.serverTimestamp)." }
+      },
+      "required": ["nama", "urutan", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Koleksi buku di perpustakaan digital Rumah Literasi.",
+      "type": "object",
+      "properties": {
+        "judul": { "type": "string", "description": "Judul buku." },
+        "penulis": { "type": "string", "description": "Nama penulis buku." },
+        "kategori": { "type": "string", "description": "Nama folder kategori buku." },
+        "stok": { "type": "integer", "description": "Jumlah stok buku tersedia." },
+        "lastLoanId": { "type": "string", "description": "ID transaksi peminjaman/pengembalian terakhir (opsional)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Waktu dibuat (FieldValue.serverTimestamp)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Waktu diperbarui (FieldValue.serverTimestamp)." }
+      },
+      "required": ["judul", "penulis", "kategori", "stok", "createdAt", "updatedAt"]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Catatan transaksi peminjaman dan pengembalian buku.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "description": "ID dokumen buku yang dipinjam." },
+        "bookTitle": { "type": "string", "description": "Judul buku saat transaksi." },
+        "anggota": { "type": "string", "description": "Nama anggota peminjam." },
+        "anggotaKey": { "type": "string", "description": "Nama anggota huruf kecil yang dinormalisasi." },
+        "createdByUid": { "type": "string", "description": "UID pengguna Firebase yang mencatat transaksi." },
+        "pinjam": { "type": "string", "format": "date-time", "description": "Tanggal pinjam (FieldValue.serverTimestamp)." },
+        "jatuhTempo": { "type": "string", "format": "date-time", "description": "Tanggal jatuh tempo (+30 hari)." },
+        "kembali": { "type": "string", "format": "date-time", "description": "Tanggal kembali (opsional, diisi saat dikembalikan)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Waktu diperbarui (FieldValue.serverTimestamp)." }
+      },
+      "required": ["bookId", "bookTitle", "anggota", "anggotaKey", "createdByUid", "pinjam", "jatuhTempo", "updatedAt"]
+    },
+    "MemberBlock": {
+      "title": "MemberBlock",
+      "description": "Status blokir peminjaman 30 hari bagi anggota yang mengembalikan buku melewati jatuh tempo.",
+      "type": "object",
+      "properties": {
+        "anggotaKey": { "type": "string", "description": "Nama anggota huruf kecil." },
+        "anggota": { "type": "string", "description": "Nama tampilan anggota." },
+        "blockedUntilMillis": { "type": "integer", "description": "Timestamp epoch milidetik berakhirnya blokir." },
+        "updatedByUid": { "type": "string", "description": "UID pengguna yang memperbarui blokir." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Waktu diperbarui (FieldValue.serverTimestamp)." }
+      },
+      "required": ["anggotaKey", "anggota", "blockedUntilMillis", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "Daftar kategori folder perpustakaan bersama."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Daftar buku perpustakaan bersama."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/Loan" },
+      "description": "Riwayat dan daftar peminjaman aktif bersama."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/MemberBlock" },
+      "description": "Catatan blokir anggota akibat pengembalian terlambat."
+    }
+  }
+}

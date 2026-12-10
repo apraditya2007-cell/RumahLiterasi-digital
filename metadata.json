@@ -1,0 +1,6 @@
+{
+  "name": "Rumah Literasi",
+  "description": "Perpustakaan digital untuk membaca, meminjam, dan berbagi ilmu dengan katalog buku, peminjaman 30 hari, riwayat transaksi, dan manajemen admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
